@@ -30,7 +30,7 @@ Standard language models get smarter by stacking more unique layers — which do
 
 Naively sharing weights across loops normally hurts accuracy and causes residual activations to drift. `birkhoff-loop` solves this with two targeted additions:
 
-1. **Exact Birkhoff Routing (`mHC-lite`):** Splits the residual highway into 4 parallel streams mixed by an exact convex combination of all $4! = 24$ permutation matrices. Because every mixing matrix is guaranteed doubly stochastic ($\|H_{\text{res}}\|_2 \le 1$, error $< 10^{-6}$), signals never explode across repeated loops.
+1. **Exact Birkhoff Routing (`mHC-lite`):** Splits the residual highway into 4 parallel streams mixed by an exact convex combination of all $`4! = 24`$ permutation matrices. Because every mixing matrix is guaranteed doubly stochastic ($`\|H_{\mathrm{res}}\|_2 \le 1`$, error $`< 10^{-6}`$), signals never explode across repeated loops.
 2. **O(1) N-gram Lookup Memory (`Engram`):** Offloads static lexical memorization into causal 2-gram and 3-gram hash tables (`+0.3%` step-time overhead, zero extra matrix multiplies) so the shared looped weights can focus on multi-step reasoning.
 
 Everything in this repository — PyTorch model, 4 fused Triton GPU kernels, C++20/OpenMP data & bootstrap engine, automated Colab autopilot, and React figures — runs on a **single GPU**.
@@ -103,7 +103,7 @@ Each component targets a specific failure mode of looped Transformers:
 | Component | Problem It Solves | Implementation | Source |
 | :--- | :--- | :--- | :--- |
 | **Looped Core (`4 + 8×3 + 4`)** | Cuts physical backbone weights by 40% while keeping 32 logical depth passes | Shared 8-layer core, rank-64 `CrossLoopGate` per pass, independent per-visit KV + conv caches, 32-visit Tuned Lens | [`birkhoff_loop.py`](src/birkhoff_loop/model/birkhoff_loop.py) |
-| **Birkhoff `mHC-lite` (`BvN`)** | Prevents residual drift/explosion across repeated loops without iterative Sinkhorn overhead | Exact convex combination over all $4!=24$ permutation matrices (`<1e-6` doubly-stochastic error, $\|H_{\text{res}}\|_2 \le 1$) | [`mhc.py`](src/birkhoff_loop/model/mhc.py) |
+| **Birkhoff `mHC-lite` (`BvN`)** | Prevents residual drift/explosion across repeated loops without iterative Sinkhorn overhead | Exact convex combination over all $`4! = 24`$ permutation matrices (`<1e-6` doubly-stochastic error, $`\|H_{\mathrm{res}}\|_2 \le 1`$) | [`mhc.py`](src/birkhoff_loop/model/mhc.py) |
 | **Loop-Native Attention Residuals** | Lets later loop passes selectively recall earlier depth states instead of overwriting them | Multi-head depth attention (`MHAR`, `H=8`), learned per-head decay (`InfiLoop`), depth window (`ARLoop`), and $v_0$ value anchor | [`attn_res.py`](src/birkhoff_loop/model/attn_res.py) |
 | **Conditional `Engram` Memory** | Frees shared core weights from static token/phrase memorization | NFKC-canonicalized 2/3-gram prime rolling hashes into an O(1) lookup table with silent-start context gating | [`engram.py`](src/birkhoff_loop/model/engram.py) |
 | **`DIFF V2` Attention & Peri-Norm** | Reduces attention sinks and stabilizes deep/looped gradients | Doubled Q heads through one FlashAttention GQA call (`attn[0::2] - σ(λ)·attn[1::2]`), Peri-Norm, chunked exact `z-loss` | [`primitives.py`](src/birkhoff_loop/model/primitives.py), [`losses.py`](src/birkhoff_loop/model/losses.py) |

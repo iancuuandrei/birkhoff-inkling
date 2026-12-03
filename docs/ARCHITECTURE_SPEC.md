@@ -24,7 +24,7 @@ Mirroring Thinking Machines' *Inkling 2 Mini* (Nov 2026), loop passes **do not s
 - `PassCache.layer_caches`: list of `L_logical` independent `LayerKVCache(k, v, conv_state)` slots.
 - `PassCache.recent_tokens`: trailing `max_order - 1` token IDs so `EngramMemory` computes identical causal $N$-gram hashes during single-token decoding as during full-sequence prefill.
 - `PassCache.smear_state`: trailing 1-token embedding state `[B, 1, D]` for exact `SmearGate` incremental decoding.
-- Verified to `< 1e-4` numerical equivalence in `tests/test_end_to_end.py::test_kv_cache_exact_equivalence_across_loops_and_engram` and `tests/test_v05_upgrades.py::test_olmicro_peri_norm_and_embed_norm_kv_cache_parity` with `Peri-Norm + embed_norm + SmearGate + DIFF V2 + v_0 + mHC-lite + MHAR/InfiLoop/ARLoop + Engram` all active.
+- Verified to `< 1e-4` numerical equivalence in `tests/test_end_to_end.py::test_kv_cache_exact_equivalence_across_loops_and_engram` and `tests/test_stability_and_eval.py::test_olmicro_peri_norm_and_embed_norm_kv_cache_parity` with `Peri-Norm + embed_norm + SmearGate + DIFF V2 + v_0 + mHC-lite + MHAR/InfiLoop/ARLoop + Engram` all active.
 
 ---
 
