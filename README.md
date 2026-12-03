@@ -139,7 +139,7 @@ pip install -e ".[colab,dev]"
 # 2. Build the zero-dependency C++20 + OpenMP native engine (~1s)
 python native/build_native.py --force
 
-# 3. Run all 28 architecture, math, C++20 parity, stability, and pipeline tests
+# 3. Run all 29 architecture, math, C++20 parity, stability, and pipeline tests
 pytest -v
 
 # 4. Run an end-to-end smoke test (ingest -> train -> eval -> report)

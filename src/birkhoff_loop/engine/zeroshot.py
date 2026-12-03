@@ -231,7 +231,11 @@ def load_hf_zeroshot_examples(task: str, max_examples: int = 500) -> list[Multip
                 )
             )
     elif task == "piqa":
-        ds = load_dataset("ybisk/piqa", split="validation")
+        # Pure-Parquet mirror (ybisk/piqa uses a deprecated piqa.py script rejected by datasets>=3)
+        try:
+            ds = load_dataset("baber/piqa", split="validation")
+        except Exception:
+            ds = load_dataset("lighteval/piqa", split="validation")
         for row in ds.select(range(min(max_examples, len(ds)))):
             examples.append(
                 MultipleChoiceExample(
@@ -271,8 +275,11 @@ def load_hf_zeroshot_examples(task: str, max_examples: int = 500) -> list[Multip
                 )
             )
     elif task == "mmlu_cloze":
-        # OLMES-style Cloze Formulation (scores full answer text, not letter A/B/C/D)
-        ds = load_dataset("cais/mmlu", "all", split="validation")
+        # OLMES-style Cloze Formulation (pure-Parquet lighteval/mmlu avoids cais/mmlu .py script)
+        try:
+            ds = load_dataset("lighteval/mmlu", "all", split="validation")
+        except Exception:
+            ds = load_dataset("cais/mmlu", "all", split="validation")
         for row in ds.select(range(min(max_examples, len(ds)))):
             choices = row["choices"]
             if not choices:
@@ -309,14 +316,18 @@ def run_zeroshot_suite(
 
     results: dict[str, Any] = {}
     for task in tasks:
-        exs = load_hf_zeroshot_examples(task, max_examples=max_examples)
-        results[task] = evaluate_multiple_choice(
-            model,
-            exs,
-            encode_fn=encode_fn,
-            device=device,
-            num_passes_override=num_passes_override,
-        )
+        try:
+            exs = load_hf_zeroshot_examples(task, max_examples=max_examples)
+            results[task] = evaluate_multiple_choice(
+                model,
+                exs,
+                encode_fn=encode_fn,
+                device=device,
+                num_passes_override=num_passes_override,
+            )
+        except Exception as exc:
+            print(f"[zeroshot][warn] Task '{task}' failed ({exc}); continuing remaining tasks.")
+            results[f"{task}_error"] = str(exc)
     results["core_centered"] = compute_centered_core_score(results)
     return results
 
@@ -338,12 +349,21 @@ def evaluate_hf_reference(
     dtype = torch.bfloat16 if (dev.type == "cuda" and torch.cuda.is_bf16_supported()) else torch.float32
 
     tok = AutoTokenizer.from_pretrained(repo_id, revision=revision, trust_remote_code=True)
-    model = AutoModelForCausalLM.from_pretrained(
-        repo_id,
-        revision=revision,
-        trust_remote_code=True,
-        torch_dtype=dtype,
-    ).to(dev)
+    tok.model_max_length = 1_000_000_000
+    try:
+        model = AutoModelForCausalLM.from_pretrained(
+            repo_id,
+            revision=revision,
+            trust_remote_code=True,
+            dtype=dtype,
+        ).to(dev)
+    except TypeError:
+        model = AutoModelForCausalLM.from_pretrained(
+            repo_id,
+            revision=revision,
+            trust_remote_code=True,
+            torch_dtype=dtype,
+        ).to(dev)
     model.eval()
 
     def _enc(s: str) -> list[int]:
