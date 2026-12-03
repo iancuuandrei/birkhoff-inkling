@@ -1,0 +1,94 @@
+{
+  "description": "Predeclared 5-way iso-FLOPs ablation ladder and 1.27B / 1.99B single-GPU Sparse MoE + Engram scaling presets",
+  "ablations": [
+    {
+      "id": "A1",
+      "preset": "baseline-dense-32l",
+      "tokenizer": "gpt2",
+      "vocab_size": 50304,
+      "data_source": "fineweb_shards",
+      "physical_layers": 32,
+      "logical_layers": 32,
+      "total_params_m": 264.1,
+      "effective_active_m": 259.4,
+      "default_tokens": 2000000000
+    },
+    {
+      "id": "A2",
+      "preset": "baseline-dense-16l",
+      "tokenizer": "gpt2",
+      "vocab_size": 50304,
+      "data_source": "fineweb_shards",
+      "physical_layers": 16,
+      "logical_layers": 16,
+      "total_params_m": 153.7,
+      "effective_active_m": 149.0,
+      "default_tokens": 4000000000
+    },
+    {
+      "id": "A3",
+      "preset": "ablation-loop",
+      "tokenizer": "gpt2",
+      "vocab_size": 50304,
+      "data_source": "fineweb_shards",
+      "physical_layers": 16,
+      "logical_layers": 32,
+      "total_params_m": 154.0,
+      "effective_active_m": 259.4,
+      "default_tokens": 2000000000
+    },
+    {
+      "id": "A4",
+      "preset": "ablation-mhc-loop",
+      "tokenizer": "gpt2",
+      "vocab_size": 50304,
+      "data_source": "fineweb_shards",
+      "physical_layers": 16,
+      "logical_layers": 32,
+      "total_params_m": 157.3,
+      "effective_active_m": 265.8,
+      "default_tokens": 2000000000
+    },
+    {
+      "id": "A5",
+      "preset": "ablation-full",
+      "tokenizer": "gpt2",
+      "vocab_size": 50304,
+      "data_source": "fineweb_shards",
+      "physical_layers": 16,
+      "logical_layers": 32,
+      "total_params_m": 184.8,
+      "engram_params_m": 27.5,
+      "effective_active_m": 265.8,
+      "default_tokens": 2000000000
+    }
+  ],
+  "scaling": [
+    {
+      "id": "S1",
+      "preset": "scale-1.2b-moe",
+      "tokenizer": "HuggingFaceTB/SmolLM2-1.7B",
+      "vocab_size": 49152,
+      "data_source": "climbmix_wsd",
+      "physical_layers": 16,
+      "logical_layers": 32,
+      "total_params_m": 1270.6,
+      "engram_params_m": 205.5,
+      "effective_active_m": 478.3,
+      "default_tokens": 15000000000
+    },
+    {
+      "id": "S2",
+      "preset": "scale-2.0b-moe",
+      "tokenizer": "HuggingFaceTB/SmolLM2-1.7B",
+      "vocab_size": 49152,
+      "data_source": "climbmix_wsd",
+      "physical_layers": 16,
+      "logical_layers": 32,
+      "total_params_m": 1985.8,
+      "engram_params_m": 342.1,
+      "effective_active_m": 722.9,
+      "default_tokens": 30000000000
+    }
+  ]
+}

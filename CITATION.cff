@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+title: "Birkhoff-Loop: Looped-Depth Transformer with Exact Birkhoff-von Neumann Hyper-Connections"
+message: "If you use this codebase or methodology in your research, please cite it using the metadata below."
+type: software
+authors:
+  - family-names: "Iancu"
+    given-names: "Andrei"
+    alias: "iancuuandrei"
+repository-code: "https://github.com/iancuuandrei/birkhoff-loop"
+url: "https://github.com/iancuuandrei/birkhoff-loop"
+license: Apache-2.0
+version: "0.5.0"
+date-released: "2026-12-01"
+keywords:
+  - looped-transformer
+  - birkhoff-polytope
+  - hyper-connections
+  - attention-residuals
+  - differential-attention
+  - engram-memory
+  - sparse-moe
+  - muon-optimizer

@@ -1,0 +1,207 @@
+{
+  "generated_utc": "2026-12-03T18:15:24Z",
+  "pipeline_mode": "ablation-ladder",
+  "dataset": "kjj0/fineweb10B-gpt2 (21 pre-audited shards, 0 OOB)",
+  "hardware": {
+    "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+    "vram_gb": 94.97,
+    "compute_capability": "12.0",
+    "dtype": "bfloat16",
+    "torch_compile": true,
+    "cpp20_native": true
+  },
+  "runs": [
+    {
+      "id": "A1",
+      "preset": "baseline-dense-32l",
+      "label": "Dense 32L",
+      "short": "32 unique layers",
+      "tokenizer": "gpt2",
+      "physical_layers": 32,
+      "logical_layers": 32,
+      "total_params": 264077581,
+      "backbone_params": 264077581,
+      "engram_params": 0,
+      "eff_active_params": 259355136,
+      "tokens": 1000000000,
+      "flops_per_token": 1324329984,
+      "throughput_tok_s": 74620,
+      "peak_vram_gb": 27.66,
+      "best_val_loss": 3.3343,
+      "eval_val_loss": 3.3519,
+      "utf8_bpb": 1.1186,
+      "eval_ppl": 28.56,
+      "final_norm_max": 284.90,
+      "val_curve": [
+        [250, 5.0021], [500, 4.2209], [750, 4.0275], [1000, 3.8362],
+        [1250, 3.8296], [1500, 3.6740], [1750, 3.6594], [2000, 3.5715],
+        [2250, 3.5438], [2500, 3.6019], [2750, 3.4968], [3000, 3.4625],
+        [3250, 3.4261], [3500, 3.4815], [3750, 3.4283], [3814, 3.3343]
+      ]
+    },
+    {
+      "id": "A2",
+      "preset": "baseline-dense-16l",
+      "label": "Dense 16L (2x tokens)",
+      "short": "16 layers, 2.0B tokens",
+      "tokenizer": "gpt2",
+      "physical_layers": 16,
+      "logical_layers": 16,
+      "total_params": 153716749,
+      "backbone_params": 153716749,
+      "engram_params": 0,
+      "eff_active_params": 148994304,
+      "tokens": 2000000000,
+      "flops_per_token": 662164992,
+      "throughput_tok_s": 125100,
+      "peak_vram_gb": 15.25,
+      "best_val_loss": 3.2632,
+      "eval_val_loss": 3.3014,
+      "utf8_bpb": 1.1036,
+      "eval_ppl": 27.15,
+      "final_norm_max": 186.12,
+      "val_curve": [
+        [250, 5.2640], [500, 4.2902], [750, 4.0941], [1000, 3.8899],
+        [1250, 3.8870], [1500, 3.7293], [1750, 3.7231], [2000, 3.6345],
+        [2250, 3.6117], [2500, 3.6685], [2750, 3.5616], [3000, 3.5312],
+        [3250, 3.5038], [3500, 3.5902], [3750, 3.5671], [4000, 3.4680],
+        [4250, 3.5814], [4500, 3.4581], [4750, 3.3891], [5000, 3.4360],
+        [5250, 3.3794], [5500, 3.4457], [5750, 3.4214], [6000, 3.4342],
+        [6250, 3.4759], [6500, 3.4504], [6750, 3.3700], [7000, 3.3109],
+        [7250, 3.3148], [7500, 3.2863], [7629, 3.2632]
+      ]
+    },
+    {
+      "id": "A3",
+      "preset": "ablation-loop",
+      "label": "Looped Core + AttnRes",
+      "short": "4+8x3+4, single stream",
+      "tokenizer": "gpt2",
+      "physical_layers": 16,
+      "logical_layers": 32,
+      "total_params": 154032462,
+      "backbone_params": 154032462,
+      "engram_params": 0,
+      "eff_active_params": 259355136,
+      "tokens": 1000000000,
+      "flops_per_token": 1324329984,
+      "throughput_tok_s": 58380,
+      "peak_vram_gb": 35.56,
+      "best_val_loss": 3.3636,
+      "eval_val_loss": 3.3785,
+      "utf8_bpb": 1.1279,
+      "eval_ppl": 29.33,
+      "final_norm_max": 176.46,
+      "val_curve": [
+        [250, 5.0080], [500, 4.2270], [750, 4.0401], [1000, 3.8459],
+        [1250, 3.8395], [1500, 3.6883], [1750, 3.6793], [2000, 3.5873],
+        [2250, 3.5641], [2500, 3.6222], [2750, 3.5165], [3000, 3.4861],
+        [3250, 3.4526], [3500, 3.5111], [3750, 3.4570], [3814, 3.3636]
+      ],
+      "loop_extrapolation": {
+        "1": 5.4228,
+        "2": 3.6336,
+        "3": 3.3441,
+        "4": 3.5443,
+        "5": 3.9532
+      }
+    },
+    {
+      "id": "A4",
+      "preset": "ablation-mhc-loop",
+      "label": "+ Birkhoff mHC-lite",
+      "short": "4-stream 24-perm BvN",
+      "tokenizer": "gpt2",
+      "physical_layers": 16,
+      "logical_layers": 32,
+      "total_params": 157277614,
+      "backbone_params": 157277614,
+      "engram_params": 0,
+      "eff_active_params": 265845440,
+      "tokens": 1000000000,
+      "flops_per_token": 1363271808,
+      "throughput_tok_s": 37130,
+      "peak_vram_gb": 56.71,
+      "best_val_loss": 3.3399,
+      "eval_val_loss": 3.3650,
+      "utf8_bpb": 1.1229,
+      "eval_ppl": 28.93,
+      "final_norm_max": 216.51,
+      "loop_extrapolation": {
+        "1": 4.8616,
+        "2": 3.8829,
+        "3": 3.3286,
+        "4": 3.5460,
+        "5": 3.9324
+      }
+    },
+    {
+      "id": "A5",
+      "preset": "ablation-full",
+      "label": "Birkhoff-Loop Full",
+      "short": "+ O(1) Engram memory",
+      "tokenizer": "gpt2",
+      "physical_layers": 16,
+      "logical_layers": 32,
+      "total_params": 184815792,
+      "backbone_params": 157277614,
+      "engram_params": 27538178,
+      "eff_active_params": 265845440,
+      "tokens": 1000000000,
+      "flops_per_token": 1363271808,
+      "throughput_tok_s": 36750,
+      "peak_vram_gb": 57.53,
+      "best_val_loss": 3.3380,
+      "eval_val_loss": 3.3504,
+      "utf8_bpb": 1.1172,
+      "eval_ppl": 28.51,
+      "final_norm_max": 225.52,
+      "val_curve": [
+        [250, 4.9560], [500, 4.1978], [750, 4.0147], [1000, 3.8237],
+        [1250, 3.8181], [1500, 3.6624], [1750, 3.6539], [2000, 3.5608],
+        [2250, 3.5359], [2500, 3.5962], [2750, 3.4898], [3814, 3.3380]
+      ],
+      "loop_extrapolation": {
+        "1": 5.0862,
+        "2": 3.7885,
+        "3": 3.3121,
+        "4": 3.4980,
+        "5": 3.8993
+      }
+    }
+  ],
+  "paired_bootstrap": [
+    {
+      "comparison": "A5 vs A3 (Looped)",
+      "key": "ablation-full_vs_ablation-loop",
+      "mean_delta": -0.0282,
+      "ci95_low": -0.0323,
+      "ci95_high": -0.0247,
+      "p_value_one_sided": 0.0
+    },
+    {
+      "comparison": "A5 vs A4 (+mHC-lite)",
+      "key": "ablation-full_vs_ablation-mhc-loop",
+      "mean_delta": -0.0146,
+      "ci95_low": -0.0184,
+      "ci95_high": -0.0121,
+      "p_value_one_sided": 0.0
+    },
+    {
+      "comparison": "A5 vs A1 (Dense 32L)",
+      "key": "ablation-full_vs_baseline-dense-32l",
+      "mean_delta": -0.0015,
+      "ci95_low": -0.0044,
+      "ci95_high": 0.0034,
+      "p_value_one_sided": 0.3466
+    },
+    {
+      "comparison": "A5 vs A2 (Dense 16L, 2x tok)",
+      "key": "ablation-full_vs_baseline-dense-16l",
+      "mean_delta": 0.0489,
+      "ci95_low": 0.0418,
+      "ci95_high": 0.0532,
+      "p_value_one_sided": 1.0
+    }
+  ]
+}

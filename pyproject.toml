@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "birkhoff-loop"
+version = "0.5.0"
+description = "Birkhoff-Loop: Looped-Depth Transformer with Exact Birkhoff-von Neumann Hyper-Connections, Loop-Native Attention Residuals, DIFF V2, Conditional Engram Memory, Sparse MoE, & NorMuon"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "torch>=2.5.0",
+    "numpy>=1.26.0",
+    "tqdm>=4.66.0",
+    "tiktoken>=0.7.0",
+    "huggingface-hub>=0.25.0",
+]
+
+[project.optional-dependencies]
+colab = [
+    "datasets>=3.0.0",
+    "transformers>=4.46.0",
+    "matplotlib>=3.9.0",
+    "wandb>=0.18.0",
+]
+fp8 = [
+    "torchao>=0.7.0",
+]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.7.0",
+]
+
+[project.scripts]
+birkhoff-train = "birkhoff_loop.cli:main_train"
+birkhoff-download = "birkhoff_loop.cli:main_download"
+birkhoff-eval = "birkhoff_loop.cli:main_eval"
+birkhoff-lens = "birkhoff_loop.cli:main_lens"
+birkhoff-autopilot = "birkhoff_loop.cli:main_autopilot"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+ignore = ["E501"]
