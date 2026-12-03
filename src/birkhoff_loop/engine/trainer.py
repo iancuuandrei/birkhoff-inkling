@@ -41,7 +41,11 @@ def _maybe_enable_fp8(model: nn.Module, enabled: bool) -> bool:
         def _filter(mod: nn.Module, fqn: str) -> bool:
             if not isinstance(mod, nn.Linear):
                 return False
-            if "lm_head" in fqn or "mhc_" in fqn or "router" in fqn:
+            # Keep sensitive projections and T-1 sliced heads/gates (B*(T-1) not div by 16) in BF16
+            if any(
+                tag in fqn
+                for tag in ("lm_head", "mtp_head", "smear_gate", "exit_gate", "mhc_", "router")
+            ):
                 return False
             return (mod.in_features % 16 == 0) and (mod.out_features % 16 == 0)
 
