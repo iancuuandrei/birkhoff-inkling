@@ -147,3 +147,27 @@ def test_dion3_gram_ns_equivalence_fractional_updates_and_qk_clip():
     assert abs(attn.w_qkv.weight[:q_end].norm().item() / q_norm_before - (0.5**0.5)) < 1e-5
     assert abs(attn.w_qkv.weight[q_end:k_end].norm().item() / k_norm_before - (0.5**0.5)) < 1e-5
     assert abs(attn.w_qkv.weight[k_end:].norm().item() - v_norm_before) < 1e-6
+
+
+def test_sparse_moe_loop_zero_torch_compile_graph_breaks():
+    """Verify full looped SparseMoE (_grouped_mm path) traces into 1 graph with 0 graph breaks."""
+    from birkhoff_loop.config import get_preset
+    from birkhoff_loop.model.birkhoff_loop import BirkhoffLoopLM
+
+    for ckpt in (False, True):
+        cfg = get_preset("scale-1.2b-moe").model
+        cfg.n_prelude_layers = 2
+        cfg.n_core_layers = 2
+        cfg.n_coda_layers = 1
+        cfg.num_passes = 2
+        cfg.moe_start_layer = 1
+        cfg.gradient_checkpointing = ckpt
+        with torch.device("meta"):
+            model = BirkhoffLoopLM(cfg, build_canonical_vocab=False).to(torch.bfloat16)
+            x = torch.empty((2, 64), dtype=torch.long)
+            y = torch.empty((2, 64), dtype=torch.long)
+        torch._dynamo.reset()
+        exp = torch._dynamo.explain(model)(x, targets=y)
+        assert exp.graph_break_count == 0, (
+            f"Expected 0 Dynamo graph breaks (ckpt={ckpt}), got {exp.graph_break_count}"
+        )

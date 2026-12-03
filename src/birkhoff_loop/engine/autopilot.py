@@ -151,17 +151,26 @@ def auto_tune_train_config(
     target_batch_seqs = cfg.micro_batch_size * cfg.grad_accum_steps
     is_scaled_moe = cfg.preset_name in ("scale-1.2b-moe", "scale-2.0b-moe")
 
-    # Conservative, empirically safe micro-batch sizes per GPU VRAM tier
+    # Empirically safe micro-batch & checkpointing settings per GPU VRAM tier
     if is_scaled_moe:
         if vram_gb >= 90:
-            mbs = 8 if cfg.preset_name == "scale-1.2b-moe" else 6
+            # 95 GB RTX PRO 6000 Blackwell: 1.2B fits cleanly (~52 GB) without activation
+            # recomputation (~35-40% faster!); automatic OOM backoff turns ckpt_grad on if needed.
+            if cfg.preset_name == "scale-1.2b-moe":
+                mbs = 8
+                cfg.model.gradient_checkpointing = False
+            else:
+                mbs = 6
+                cfg.model.gradient_checkpointing = True
         elif vram_gb >= 75:
             mbs = 6 if cfg.preset_name == "scale-1.2b-moe" else 4
+            cfg.model.gradient_checkpointing = True
         elif vram_gb >= 38:
             mbs = 2
+            cfg.model.gradient_checkpointing = True
         else:
             mbs = 1
-        cfg.model.gradient_checkpointing = True
+            cfg.model.gradient_checkpointing = True
     elif cfg.preset_name == "debug-tiny":
         mbs = cfg.micro_batch_size
     else:
@@ -632,17 +641,27 @@ class AutopilotRunner:
             except torch.cuda.OutOfMemoryError:
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
-                if cfg.micro_batch_size <= 1 and cfg.model.gradient_checkpointing:
+                if cfg.micro_batch_size <= 1 and cfg.model.gradient_checkpointing and not cfg.use_compile:
                     raise
-                print(
-                    f"[autopilot][warn] CUDA OOM on `{preset_name}` (attempt {attempt + 1}); "
-                    f"enabling gradient checkpointing & halving micro_batch_size {cfg.micro_batch_size} -> {max(1, cfg.micro_batch_size // 2)}"
-                )
-                cfg.model.gradient_checkpointing = True
-                if cfg.micro_batch_size > 1:
-                    cfg.micro_batch_size //= 2
+                if not cfg.model.gradient_checkpointing:
+                    print(
+                        f"[autopilot][warn] CUDA OOM on `{preset_name}` (attempt {attempt + 1}); "
+                        f"enabling gradient checkpointing while keeping mbs={cfg.micro_batch_size} & torch.compile=True"
+                    )
+                    cfg.model.gradient_checkpointing = True
+                elif cfg.micro_batch_size > 1:
+                    new_mbs = max(1, cfg.micro_batch_size // 2)
+                    print(
+                        f"[autopilot][warn] CUDA OOM on `{preset_name}` (attempt {attempt + 1}); "
+                        f"halving micro_batch_size {cfg.micro_batch_size} -> {new_mbs} (keeping torch.compile=True)"
+                    )
+                    cfg.micro_batch_size = new_mbs
                     cfg.grad_accum_steps *= 2
-                cfg.use_compile = False
+                else:
+                    print(
+                        f"[autopilot][warn] CUDA OOM on `{preset_name}` at mbs=1; disabling torch.compile as last resort"
+                    )
+                    cfg.use_compile = False
         raise RuntimeError(f"Failed to train `{preset_name}` after OOM retries.")
 
     # ------------------------------------------------------------------

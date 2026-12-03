@@ -3,9 +3,11 @@
 Performance architecture:
   - On CUDA (Hopper / Blackwell, PyTorch 2.6+), uses native `torch._grouped_mm` to execute
     ALL E experts in just 2 grouped-GEMM kernel launches with ZERO `.tolist()` CPU-GPU syncs!
-  - Clean fallback dispatch on CPU / older PyTorch builds.
-  - Pure side-effect-free `forward()` (routing histograms accumulated and applied once per
-    optimizer step via `step_load_balance_bias()`) for 100% deterministic checkpointing & compile.
+  - Uses static-shape `scatter_add_` histograms and registered non-persistent buffers (zero
+    `torch.bincount`, zero Python attribute mutations) so `torch.compile` fuses the entire
+    32-visit looped Transformer into a single graph with 0 graph breaks.
+  - Pure side-effect-free autograd path (`step_load_balance_bias()` runs branchless once per
+    optimizer step) for 100% deterministic checkpointing & compile.
 """
 
 from __future__ import annotations
@@ -41,7 +43,9 @@ class SparseMoE(nn.Module):
         self.router = nn.Linear(d_model, num_experts, bias=False)
         self.register_buffer("expert_bias", torch.zeros(num_experts))
         self.register_buffer("last_expert_load", torch.full((num_experts,), 1.0 / num_experts))
-        self._accum_counts: torch.Tensor | None = None
+        self.register_buffer(
+            "accum_counts", torch.zeros(num_experts, dtype=torch.float32), persistent=False
+        )
 
         # Batched expert weights: w_gate_up [E, D, 2*H], w_down [E, H, D]
         self.w_gate_up = nn.Parameter(torch.empty(num_experts, d_model, 2 * expert_hidden))
@@ -52,30 +56,21 @@ class SparseMoE(nn.Module):
         self.shared_expert = SwiGLUFFN(d_model, shared_hidden) if shared_hidden > 0 else None
 
     @torch.no_grad()
-    def _record_routing_counts(self, topk_idx: torch.Tensor) -> None:
-        counts = torch.bincount(topk_idx.reshape(-1), minlength=self.num_experts).float()
-        if self._accum_counts is None or self._accum_counts.device != counts.device:
-            self._accum_counts = counts
-        else:
-            self._accum_counts = self._accum_counts + counts
-
-    @torch.no_grad()
     def step_load_balance_bias(self) -> None:
-        """DeepSeek-V3 sign-based aux-loss-free bias update (called once per optimizer step)."""
-        if self._accum_counts is None:
-            return
-        total = self._accum_counts.sum().clamp_min(1.0)
-        load = self._accum_counts / total
-        self.last_expert_load.copy_(load)
+        """DeepSeek-V3 sign-based aux-loss-free bias update (branchless, zero GPU-CPU sync)."""
+        total = self.accum_counts.sum()
+        has_data = total > 0
+        load = self.accum_counts / total.clamp_min(1.0)
+        self.last_expert_load.copy_(torch.where(has_data, load, self.last_expert_load))
         target = 1.0 / self.num_experts
-        delta = torch.sign(target - load) * self.bias_lr
+        delta = torch.sign(target - load) * (self.bias_lr * has_data.to(self.expert_bias.dtype))
         self.expert_bias.add_(delta).clamp_(-2.0, 2.0)
-        self._accum_counts = None
+        self.accum_counts.zero_()
 
     def _can_use_grouped_mm(self, x: torch.Tensor) -> bool:
         return (
             _HAS_GROUPED_MM
-            and x.is_cuda
+            and (x.is_cuda or x.is_meta)
             and x.dtype in (torch.bfloat16, torch.float16)
             and (self.d_model % 16 == 0)
             and (self.expert_hidden % 16 == 0)
@@ -96,9 +91,6 @@ class SparseMoE(nn.Module):
             x.dtype
         )
 
-        if self.training:
-            self._record_routing_counts(topk_idx)
-
         flat_experts = topk_idx.reshape(-1)  # [N * K]
         flat_weights = topk_weights.reshape(-1)  # [N * K]
         token_ids = (
@@ -108,11 +100,16 @@ class SparseMoE(nn.Module):
             .reshape(-1)
         )
 
-        order = torch.argsort(flat_experts)
-        sorted_experts = flat_experts[order]
+        # Static-shape expert histogram via scatter_add_ (0 torch.compile graph breaks!)
+        counts_t = torch.zeros(self.num_experts, device=x.device, dtype=torch.int32)
+        counts_t.scatter_add_(0, flat_experts, torch.ones_like(flat_experts, dtype=torch.int32))
+        if self.training:
+            with torch.no_grad():
+                self.accum_counts.add_(counts_t.to(self.accum_counts.dtype))
+
+        order = torch.argsort(flat_experts.to(torch.int32))
         sorted_tokens = token_ids[order]
         sorted_weights = flat_weights[order]
-        counts_t = torch.bincount(sorted_experts, minlength=self.num_experts)
 
         compute_dtype = (
             torch.get_autocast_dtype("cuda")
@@ -130,7 +127,9 @@ class SparseMoE(nn.Module):
             gate, up = h_gu.chunk(2, dim=-1)
             h_act = (F.silu(gate) * up).contiguous()
             y_sorted = torch._grouped_mm(h_act, self.w_down.to(compute_dtype), offs=offs)
-            out.index_add_(0, sorted_tokens, y_sorted * sorted_weights.to(compute_dtype).unsqueeze(-1))
+            out.index_add_(
+                0, sorted_tokens, y_sorted * sorted_weights.to(compute_dtype).unsqueeze(-1)
+            )
         else:
             # Portable CPU / fp32 fallback
             counts = counts_t.tolist()

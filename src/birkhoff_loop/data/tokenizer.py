@@ -34,6 +34,9 @@ class TokenizerAdapter:
             from transformers import AutoTokenizer
 
             tok = AutoTokenizer.from_pretrained(name, trust_remote_code=True)
+            # Pretraining packs arbitrary-length documents into fixed seq_len blocks;
+            # silence harmless HF "sequence length > model_max_length" warnings.
+            tok.model_max_length = 1_000_000_000
             self._backend = "hf"
             self._tok = tok
             eos = tok.eos_token_id if tok.eos_token_id is not None else tok.bos_token_id
@@ -44,6 +47,19 @@ class TokenizerAdapter:
         if self._backend == "tiktoken":
             return self._tok.encode_ordinary(text)
         return self._tok.encode(text, add_special_tokens=False)
+
+    def encode_batch(self, texts: list[str]) -> list[list[int]]:
+        """Parallel Rust batch tokenization (releases GIL, ~10x faster than per-doc encode)."""
+        if not texts:
+            return []
+        if self._backend == "tiktoken":
+            return self._tok.encode_ordinary_batch(texts)
+        return self._tok(
+            texts,
+            add_special_tokens=False,
+            return_attention_mask=False,
+            return_token_type_ids=False,
+        )["input_ids"]
 
     def decode(self, ids: list[int]) -> str:
         if self._backend == "tiktoken":

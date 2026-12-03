@@ -160,13 +160,16 @@ class Trainer:
                 seq_len=self.cfg.seq_len,
             )
         if self.cfg.data_source in WSD_MIX_PRESETS:
+            is_train = split == "train"
             return CuratedWSDMixLoader(
                 batch_size=self.cfg.micro_batch_size,
                 seq_len=self.cfg.seq_len,
                 mix_preset=self.cfg.data_source,
                 tokenizer_name=self.cfg.model.tokenizer_name,
-                seed=self.cfg.seed + (0 if split == "train" else 999),
-                initial_phase="stable" if split == "train" else "anneal",
+                seed=self.cfg.seed + (0 if is_train else 999),
+                initial_phase="stable" if is_train else "anneal",
+                prefetch_batches=64 if is_train else 8,
+                lazy_start=not is_train,
             )
         if self.cfg.data_source == "fineweb_edu_stream":
             return StreamingFineWebEduLoader(

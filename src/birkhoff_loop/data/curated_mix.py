@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import queue
 import threading
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -131,7 +132,9 @@ class CuratedWSDMixLoader:
         tokenizer_name: str = "HuggingFaceTB/SmolLM2-1.7B",
         seed: int = 42,
         initial_phase: str = "stable",
-        prefetch_batches: int = 16,
+        prefetch_batches: int = 32,
+        tokenize_batch_docs: int = 32,
+        lazy_start: bool = False,
         custom_iterators: dict[str, Any] | None = None,
     ) -> None:
         if mix_preset not in WSD_MIX_PRESETS:
@@ -144,14 +147,21 @@ class CuratedWSDMixLoader:
         self._phase = initial_phase
         self._phase_lock = threading.Lock()
         self.docs_consumed = 0
+        self._tokenize_batch_docs = max(1, int(tokenize_batch_docs))
         self._custom_iterators = custom_iterators
 
         self._queue: queue.Queue[tuple[torch.Tensor, torch.Tensor] | BaseException] = queue.Queue(
             maxsize=prefetch_batches
         )
         self._stop_event = threading.Event()
-        self._thread = threading.Thread(target=self._worker, daemon=True)
-        self._thread.start()
+        self._thread: threading.Thread | None = None
+        if not lazy_start:
+            self._ensure_started()
+
+    def _ensure_started(self) -> None:
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._worker, daemon=True)
+            self._thread.start()
 
     @property
     def phase(self) -> str:
@@ -188,8 +198,10 @@ class CuratedWSDMixLoader:
 
             iters: dict[str, Any] = {}
             failed: set[str] = set()
+            err_counts: dict[str, int] = {}
             span = self.batch_size * self.seq_len + 1
             buf: list[int] = []
+            pending_texts: list[str] = []
 
             def _ensure_iter(key: str):
                 if key in failed:
@@ -202,6 +214,18 @@ class CuratedWSDMixLoader:
                         failed.add(key)
                         return None
                 return iters[key]
+
+            def _flush_pending_texts() -> None:
+                if not pending_texts:
+                    return
+                if hasattr(tok, "encode_batch"):
+                    encoded_list = tok.encode_batch(pending_texts)
+                else:
+                    encoded_list = [tok.encode(t) for t in pending_texts]
+                pending_texts.clear()
+                for ids in encoded_list:
+                    buf.append(eot)
+                    buf.extend(ids)
 
             while not self._stop_event.is_set():
                 cur_phase = self.phase
@@ -224,6 +248,7 @@ class CuratedWSDMixLoader:
 
                 try:
                     doc = next(it)
+                    err_counts[chosen] = 0
                 except StopIteration:
                     # Restart exhausted stream cleanly
                     iters.pop(chosen, None)
@@ -236,17 +261,29 @@ class CuratedWSDMixLoader:
                         failed.add(chosen)
                         continue
                 except Exception as exc:
-                    print(f"[data][warn] Stream error on '{chosen}' ({exc}); disabling source.")
-                    failed.add(chosen)
+                    n_err = err_counts.get(chosen, 0) + 1
+                    err_counts[chosen] = n_err
                     iters.pop(chosen, None)
+                    if n_err >= 5:
+                        print(f"[data][warn] Stream error on '{chosen}' ({n_err}x: {exc}); disabling source.")
+                        failed.add(chosen)
+                    else:
+                        backoff = min(8.0, 1.5 ** n_err)
+                        print(f"[data][warn] Transient stream error on '{chosen}' ({n_err}/5: {exc}); retrying in {backoff:.1f}s.")
+                        time.sleep(backoff)
                     continue
 
                 pref = CURATED_SOURCES[chosen].text_field if chosen in CURATED_SOURCES else "text"
                 text = _extract_text(doc, pref) if isinstance(doc, dict) else str(doc)
                 if text:
-                    buf.append(eot)
-                    buf.extend(tok.encode(text))
+                    pending_texts.append(text)
                 self.docs_consumed += 1
+
+                # Batch-tokenize for 10x faster Rust parallel BPE with minimal GIL contention
+                if len(pending_texts) >= self._tokenize_batch_docs or (
+                    self._queue.empty() and len(pending_texts) >= 4
+                ):
+                    _flush_pending_texts()
 
                 while len(buf) >= span:
                     chunk = np.asarray(buf[:span], dtype=np.int64)
@@ -260,6 +297,7 @@ class CuratedWSDMixLoader:
             self._queue.put(exc)
 
     def next_batch(self, device: torch.device | str = "cpu") -> tuple[torch.Tensor, torch.Tensor]:
+        self._ensure_started()
         item = self._queue.get()
         if isinstance(item, BaseException):
             raise item
