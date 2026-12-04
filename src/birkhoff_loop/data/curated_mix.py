@@ -315,5 +315,8 @@ class CuratedWSDMixLoader:
 
     def load_state_dict(self, state: dict[str, Any]) -> None:
         self.docs_consumed = int(state.get("docs_consumed", 0))
+        if self.docs_consumed > 0 and self._thread is None:
+            # Advance streaming shuffle seed deterministically so resumed runs read fresh documents
+            self.seed = self.seed + 1009 + (self.docs_consumed % 100_000)
         if "phase" in state and state["phase"] in ("stable", "anneal"):
             self.set_phase(state["phase"])

@@ -173,7 +173,7 @@ class Trainer:
                 seed=self.cfg.seed + (0 if is_train else 999),
                 initial_phase="stable" if is_train else "anneal",
                 prefetch_batches=64 if is_train else 8,
-                lazy_start=not is_train,
+                lazy_start=True,
             )
         if self.cfg.data_source == "fineweb_edu_stream":
             return StreamingFineWebEduLoader(
